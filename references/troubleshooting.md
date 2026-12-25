@@ -29,6 +29,16 @@
 
 如果编译失败指向环境、依赖安装、签名或本机路径问题，应停止修改并报告阻塞项；只有编译器明确指向本次代码变更产生的 ArkTS、资源、权限或项目源码问题时，才继续修代码。
 
+### ArkTS 空值收窄与 ArkUI 成员冲突
+
+按诊断正文和报错位置排查，同一个错误码可能对应不同原因。
+
+- **10605999，`'result' is possibly 'undefined'`**。检查 `Array.isArray(result?.items)` 后直接访问 `result.items` 时，编译器可能仍认为 `result` 为空。改用 `if (result && Array.isArray(result.items))`，在分支内访问数组。若超时后仍要读取本地配置，保留分支后的回退逻辑。
+- **10605999，`null` 无法赋给 `NavPathStack | undefined`**。核对 SDK 返回类型和函数入参。若两种空值都表示没有父栈，在调用处用 `stack.getParent() ?? undefined` 适配。若必须有父栈，先判空并处理缺失路径。
+- **10505001，成员与 `CustomComponent` 基类不兼容**。检查组件字段是否与 ArkUI 通用属性方法重名。例如将 `@State enabled: boolean` 改为 `@State centerEnabled: boolean`，同步更新所有读写、组件传参和字符串引用，保留修饰符调用 `.enabled(...)`。
+
+修改后用原模块和构建变体复编，检查完整诊断和最终构建结果。
+
 ### ❌ `Cannot find name 'xxx'`
 
 **原因**：变量/函数未定义或未导入
