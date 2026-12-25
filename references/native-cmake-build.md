@@ -6,6 +6,7 @@
 - [目标级 CMake](#目标级-cmake)
 - [系统 Native 库](#系统-native-库)
 - [预编译三方库](#预编译三方库)
+- [源码三方依赖](#源码三方依赖)
 - [失败策略](#失败策略)
 - [排查顺序](#排查顺序)
 
@@ -107,6 +108,48 @@ target_link_libraries(foo PRIVATE vendor z m pthread dl)
 
 对多个 archive 组成的栈，先列完整依赖图，再决定链接顺序。不要用“不断追加库直到能链接”代替依赖分析。
 
+## 源码三方依赖
+
+三方库以 C/C++ 源码形式进入构建（git 仓库、tarball）时，需要配置期先获取源码再一起编译。推荐 FetchContent；submodule 和 ExternalProject 仅在特定条件下使用：
+
+| 方式 | 适用场景 | 主要代价 |
+| --- | --- | --- |
+| FetchContent | 默认选择；仓库内含 CMakeLists 或源码可直接纳入 | 配置期需要网络，首次拉取慢 |
+| git submodule | CI 强隔离无外网、团队已有 submodule 工作流 | 使用者必须 `--recursive` clone；Hvigor/DevEco 不会替你 init |
+| ExternalProject | 依赖必须独立多步构建、自带不可纳入的构建系统 | 构建期子项目单独配置，需手动传递工具链，否则产出宿主架构产物 |
+
+FetchContent 基本形态：
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+    libfoo
+    GIT_REPOSITORY https://github.com/org/libfoo.git
+    GIT_TAG        v1.2.3        # 固定 tag 或 commit，禁止用分支名
+    GIT_SHALLOW    TRUE
+    EXCLUDE_FROM_ALL ON
+)
+FetchContent_MakeAvailable(libfoo)
+
+target_link_libraries(foo PRIVATE libfoo)
+```
+
+要点：
+
+- 被引入的 target 与本工程同一 CMake 上下文，自动继承 `ohos.toolchain.cmake` 交叉编译到目标 ABI；不存在宿主工具链泄漏。
+- 下载失败即 configure 失败，符合配置期失败原则，不生成表面成功、运行时才失败的产物。
+- 仓库根目录没有 `CMakeLists.txt` 时，用 `SOURCE_SUBDIR` 指向子目录；依赖没有 CMake 工程时，`FetchContent_Populate` 后把源文件列进本工程普通 `STATIC` target，不要用 `IMPORTED`（IMPORTED 只能指向已构建产物）。
+- 平台差异（musl 缺少的头文件、Android 特有代码路径）用 `PATCH_COMMAND` 修，并在旁注明原因和上游链接。
+- 编译选项一致性检查同预编译三方库：PIC、exceptions、RTTI、C++ 标准、visibility 与宿主 target 一致。
+- 离线或 vendored 场景用 `FETCHCONTENT_SOURCE_DIR_LIBFOO` 指向仓库内已提交的源码目录，同一份 CMake 不改动。
+
+逐项验证：
+
+- `GIT_TAG` pin 到 commit 或发布 tag，升级走显式变更而不是飘分支。
+- 源码能在 OHOS triple + musl 下编译；依赖 Android NDK、glibc 扩展或 execinfo 的代码先补丁或换实现。
+- FetchContent 依赖自身的传递依赖不重复声明；两处 `FetchContent_Declare` 同名时由第一个生效，确认版本是想要的那个。
+- CI 同时验证首次冷配置（有网络）和缓存命中（无下载）两条路径。
+
 ## 失败策略
 
 如果三方能力是产品必需功能，缺 archive/header 时使用配置期失败：
@@ -126,9 +169,10 @@ endif()
 ## 排查顺序
 
 1. **配置未进入 CMake**：检查 `externalNativeOptions.path` 和构建变体。
-2. **找不到头文件**：检查 target include、大小写、生成顺序和 API level。
-3. **编译错误**：检查目标 triple、C++ 标准、宏、exceptions/RTTI。
-4. **undefined symbol**：检查源文件、函数签名、C linkage、archive 架构、依赖和顺序。
-5. **运行时找不到 `.so`**：检查 target 名、import 名、注册名、ABI 和打包产物。
-6. **dlopen 失败**：检查动态依赖、符号版本、libc++/系统 API 兼容。
-7. **仅某 ABI 失败**：逐 ABI 检查 archive 和 `abiFilters`，不要拿 arm64 成功推断其他 ABI。
+2. **配置阶段卡在下载**：检查网络/代理、`GIT_TAG` 是否存在、FetchContent 缓存目录；改用 vendored 目录时检查 `FETCHCONTENT_SOURCE_DIR_*` 路径。
+3. **找不到头文件**：检查 target include、大小写、生成顺序和 API level。
+4. **编译错误**：检查目标 triple、C++ 标准、宏、exceptions/RTTI；源码依赖另查 musl 兼容性。
+5. **undefined symbol**：检查源文件、函数签名、C linkage、archive 架构、依赖和顺序。
+6. **运行时找不到 `.so`**：检查 target 名、import 名、注册名、ABI 和打包产物。
+7. **dlopen 失败**：检查动态依赖、符号版本、libc++/系统 API 兼容。
+8. **仅某 ABI 失败**：逐 ABI 检查 archive 和 `abiFilters`，不要拿 arm64 成功推断其他 ABI。
