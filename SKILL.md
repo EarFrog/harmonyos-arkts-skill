@@ -140,7 +140,7 @@ ArkTS 页面调用 Native、XComponent 驱动渲染、Native Promise 回传 UI�
 | Node-API 注册、参数、导出和声明同步 | [native-napi-process.md](references/native-napi-process.md) |
 | ArkTS facade、类型、二进制协议和异步选择 | [native-arkts-interop.md](references/native-arkts-interop.md) |
 | 生命周期、线程、内存、锁和错误处理 | [native-safety.md](references/native-safety.md) |
-| CMake、Hvigor、ABI、系统库和三方库 | [native-cmake-build.md](references/native-cmake-build.md) |
+| CMake、Hvigor、ABI、系统库和三方库（含 FetchContent 源码依赖） | [native-cmake-build.md](references/native-cmake-build.md) |
 | 编译、加载、黑屏、花屏、崩溃和性能排障 | [native-debugging.md](references/native-debugging.md) |
 | API 行为、版本差异和官方资料入口 | [native-official-node-api-guide.md](references/native-official-node-api-guide.md) |
 
