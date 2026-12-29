@@ -1,506 +1,162 @@
-# 本地存储
+# 本地存储与数据交换
 
-## 目录
+| 需要保存或传递的内容 | 首选核对 |
+| --- | --- |
+| 少量偏好 | Preferences 实例、账号作用域、存储模式与落盘时机 |
+| 需要过滤、排序、分页和事务的记录 | RelationalStore 的模式版本、查询计划和事务边界 |
+| 图片、附件、离线文档 | 私有目录中的文件，数据库只存稳定引用和元信息 |
+| 短期跨应用共享、拖拽、粘贴 | 选择适用的 UDMF 通道、类型和接收范围 |
+| 用户凭据与受限资产 | [敏感数据与保护接口](data-protection.md)，不要明文写普通配置 |
 
-1. [Preferences 轻量存储](#preferences-轻量存储)
-2. [RelationalStore 关系型数据库](#relationalstore-关系型数据库)
-3. [文件存储](#文件存储)
-4. [最佳实践](#最佳实践)
-
----
+先核对目标模块对 `@kit.ArkData` 的实际导入、数据归属、读写进程、现有迁移和错误策略。UI 卡顿或大量读写见[本地数据时延](#本地查询与写入时延)。导航和编辑状态见[任务恢复与接续](navigation-router.md#任务恢复与跨设备接续)。
 
 ## Preferences 轻量存储
 
-适用场景：用户偏好设置、小型配置数据（< 100KB）。
-
-### 基础用法
+在仓库层按实际上下文、账号、文件名与存储模式共享已打开的实例。并发初始化可复用同一在途 Promise，失败后清除失败项。未初始化或读失败时不要默默返回默认值再覆盖旧数据。
 
 ```typescript
 import { preferences } from '@kit.ArkData'
 
-// 获取 Preferences 实例
-let dataPreferences: preferences.Preferences | null = null
-
-async function getPreferences(context: Context): Promise<void> {
+async function saveDisplayOptions(store: preferences.Preferences, theme: string,
+    largeText: boolean): Promise<void> {
     try {
-        dataPreferences = await preferences.getPreferences(context, 'my_store')
-    } catch (err) {
-        console.error(`getPreferences failed: ${err.message}`)
+        await store.put('theme', theme)
+        await store.put('largeText', largeText)
+        await store.flush()
+    } catch (failure) {
+        if (failure instanceof Error) {
+            throw failure
+        }
+        throw new Error("Saving preferences failed")
     }
 }
 
-// 存入数据
-async function putString(key: string, value: string): Promise<void> {
-    if (dataPreferences) {
-        try {
-            await dataPreferences.put(key, value)
-            await dataPreferences.flush()  // 持久化到磁盘
-        } catch (err) {
-            console.error(`putString failed: ${(err as Error).message}`)
+async function readTheme(store: preferences.Preferences): Promise<string> {
+    try {
+        const value = await store.get('theme', 'system')
+        if (typeof value !== 'string') {
+            throw new Error('Invalid stored theme')
         }
-    }
-}
-
-// 读取数据
-async function getString(key: string, defaultValue: string = ''): Promise<string> {
-    if (dataPreferences) {
-        try {
-            return await dataPreferences.get(key, defaultValue) as string
-        } catch (err) {
-            console.error(`getString failed: ${(err as Error).message}`)
+        return value
+    } catch (failure) {
+        if (failure instanceof Error) {
+            throw failure
         }
-    }
-    return defaultValue
-}
-
-// 删除数据
-async function remove(key: string): Promise<void> {
-    if (dataPreferences) {
-        try {
-            await dataPreferences.delete(key)
-            await dataPreferences.flush()
-        } catch (err) {
-            console.error(`remove failed: ${(err as Error).message}`)
-        }
-    }
-}
-
-// 清空所有
-async function clearAll(): Promise<void> {
-    if (dataPreferences) {
-        try {
-            await dataPreferences.clear()
-            await dataPreferences.flush()
-        } catch (err) {
-            console.error(`clearAll failed: ${(err as Error).message}`)
-        }
+        throw new Error("Reading theme failed")
     }
 }
 ```
 
-### 支持的数据类型
-
-```typescript
-// 字符串
-await dataPreferences.put('name', '张三')
-
-// 数字
-await dataPreferences.put('age', 25)
-await dataPreferences.put('score', 98.5)
-
-// 布尔
-await dataPreferences.put('isVip', true)
-
-// 数组（存为 JSON 字符串）
-await dataPreferences.put('tags', JSON.stringify(['tag1', 'tag2']))
-const tags: string[] = JSON.parse(await dataPreferences.get('tags', '[]') as string)
-
-// 对象（存为 JSON 字符串）
-interface IConfig {
-    theme: string
-    fontSize: number
-}
-await dataPreferences.put('config', JSON.stringify({ theme: 'dark', fontSize: 14 }))
-const config: IConfig = JSON.parse(await dataPreferences.get('config', '{}') as string)
-```
-
-### 封装 Preferences 工具类
-
-```typescript
-// utils/PreferencesUtil.ets
-import { preferences } from '@kit.ArkData'
-
-class PreferencesUtil {
-    private static instance: PreferencesUtil
-    private store: preferences.Preferences | null = null
-    private readonly STORE_NAME = 'app_preferences'
-
-    private constructor() {}
-
-    static getInstance(): PreferencesUtil {
-        if (!PreferencesUtil.instance) {
-            PreferencesUtil.instance = new PreferencesUtil()
-        }
-        return PreferencesUtil.instance
-    }
-
-    async init(context: Context): Promise<void> {
-        try {
-            this.store = await preferences.getPreferences(context, this.STORE_NAME)
-        } catch (err) {
-            console.error(`PreferencesUtil init failed: ${(err as Error).message}`)
-        }
-    }
-
-    async put<T>(key: string, value: T): Promise<void> {
-        if (!this.store) return
-        try {
-            const serialized = typeof value === 'object' ? JSON.stringify(value) : value
-            await this.store.put(key, serialized as preferences.ValueType)
-            await this.store.flush()
-        } catch (err) {
-            console.error(`PreferencesUtil put failed: ${(err as Error).message}`)
-        }
-    }
-
-    async get<T>(key: string, defaultValue: T): Promise<T> {
-        if (!this.store) return defaultValue
-        try {
-            const raw = await this.store.get(key, defaultValue)
-            if (typeof defaultValue === 'object' && typeof raw === 'string') {
-                return JSON.parse(raw) as T
-            }
-            return raw as T
-        } catch (err) {
-            console.error(`PreferencesUtil get failed: ${(err as Error).message}`)
-            return defaultValue
-        }
-    }
-
-    async remove(key: string): Promise<void> {
-        if (!this.store) return
-        try {
-            await this.store.delete(key)
-            await this.store.flush()
-        } catch (err) {
-            console.error(`PreferencesUtil remove failed: ${(err as Error).message}`)
-        }
-    }
-
-    async clear(): Promise<void> {
-        if (!this.store) return
-        try {
-            await this.store.clear()
-            await this.store.flush()
-        } catch (err) {
-            console.error(`PreferencesUtil clear failed: ${(err as Error).message}`)
-        }
-    }
-
-    async has(key: string): Promise<boolean> {
-        if (!this.store) return false
-        try {
-            return await this.store.has(key)
-        } catch (err) {
-            console.error(`PreferencesUtil has failed: ${(err as Error).message}`)
-            return false
-        }
-    }
-}
-
-export const prefUtil = PreferencesUtil.getInstance()
-```
-
-### 在 EntryAbility 中初始化
-
-```typescript
-// entryability/EntryAbility.ets
-import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit'
-import { window } from '@kit.ArkUI'
-import { prefUtil } from '../utils/PreferencesUtil'
-
-export default class EntryAbility extends UIAbility {
-    async onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): Promise<void> {
-        // 初始化 Preferences
-        try {
-            await prefUtil.init(this.context)
-        } catch (err) {
-            console.error(`Preferences 初始化失败: ${(err as Error).message}`)
-        }
-    }
-}
-```
-
----
+示例针对默认 XML 存储，调用方处理 rejection。两次 put 不提供事务原子性。对象需要明确版本、序列化和字段校验，二进制按接口支持的字节类型保存。删除单个键用实例的 `delete`，XML 更新后按需求 flush。删除整个存储前停止新请求，等待读写完成并移除订阅。调用 `deletePreferences` 后作废原实例与在途结果，下一次重新打开。
 
 ## RelationalStore 关系型数据库
 
-适用场景：结构化数据、复杂查询、数据量较大。
+### 开库与迁移
 
-### 创建数据库和表
+使用应用已有的 `StoreConfig`、安全级别和 `relationalStore.getRdbStore`。区分首次建库与旧版升级，按原版本逐级迁移并检查行数、唯一约束、索引和抽样内容。完成后才登记新版本。检测到损坏时保存诊断并评估可用备份，不直接删用户数据库。
+
+### 查询与释放
+
+`query` 接收谓词和可选列名数组，`querySql` 接收 SQL 字符串与可选的绑定参数数组。用绑定参数传值，动态列名与排序从业务允许列表选择。示例假设表中 id 安全地落在 ArkTS number 精度范围内，name 非空。
 
 ```typescript
 import { relationalStore } from '@kit.ArkData'
 
-let rdbStore: relationalStore.RdbStore | null = null
-
-const STORE_CONFIG: relationalStore.StoreConfig = {
-    name: 'MyDatabase.db',
-    securityLevel: relationalStore.SecurityLevel.S1
-}
-
-const SQL_CREATE_TABLE = `
-    CREATE TABLE IF NOT EXISTS user (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        age INTEGER,
-        email TEXT,
-        created_at INTEGER
-    )
-`
-
-async function initRdb(context: Context): Promise<void> {
-    try {
-        rdbStore = await relationalStore.getRdbStore(context, STORE_CONFIG)
-        await rdbStore.executeSql(SQL_CREATE_TABLE)
-    } catch (err) {
-        console.error(`initRdb failed: ${err.message}`)
-    }
-}
-```
-
-### 插入数据
-
-```typescript
-interface IUser {
+interface UserSummary {
+    id: number
     name: string
-    age: number
-    email: string
 }
 
-import { relationalStore } from '@kit.ArkData'
-import { systemDateTime } from '@kit.BasicServicesKit'
-
-async function insertUser(user: IUser): Promise<number> {
-    if (!rdbStore) return -1
-
-    const valueBucket: relationalStore.ValuesBucket = {
-        name: user.name,
-        age: user.age,
-        email: user.email,
-        created_at: systemDateTime.getTime()
+async function loadUsers(store: relationalStore.RdbStore, age: number,
+    pageSize: number): Promise<UserSummary[]> {
+    if (!Number.isSafeInteger(pageSize) || pageSize <= 0) {
+        throw new Error('Invalid page size')
     }
-
     try {
-        const rowId = await rdbStore.insert('user', valueBucket)
-        return rowId
-    } catch (err) {
-        console.error(`insertUser failed: ${(err as Error).message}`)
-        return -1
-    }
-}
-```
-
-### 查询数据
-
-```typescript
-async function queryUsers(): Promise<IUser[]> {
-    if (!rdbStore) return []
-
-    const predicates = new relationalStore.RdbPredicates('user')
-    predicates.equalTo('age', 25).orderByDesc('created_at')
-
-    try {
-        const resultSet = await rdbStore.querySql(predicates)
-        const users: IUser[] = []
-
-        while (resultSet.goToNextRow()) {
-            users.push({
-                name: resultSet.getString(resultSet.getColumnIndex('name')),
-                age: resultSet.getLong(resultSet.getColumnIndex('age')),
-                email: resultSet.getString(resultSet.getColumnIndex('email'))
-            })
+        const predicates = new relationalStore.RdbPredicates('user')
+        predicates.equalTo('age', age).orderByDesc('id').limitAs(pageSize)
+        const result = await store.query(predicates, ['id', 'name'])
+        try {
+            const idIndex = result.getColumnIndex('id')
+            const nameIndex = result.getColumnIndex('name')
+            if (idIndex < 0 || nameIndex < 0) {
+                throw new Error('Unexpected query columns')
+            }
+            const rows: UserSummary[] = []
+            while (result.goToNextRow()) {
+                const row: UserSummary = {
+                    id: result.getLong(idIndex),
+                    name: result.getString(nameIndex)
+                }
+                rows.push(row)
+            }
+            return rows
+        } finally {
+            result.close()
         }
-
-        resultSet.close()
-        return users
-    } catch (err) {
-        console.error(`queryUsers failed: ${(err as Error).message}`)
-        return []
-    }
-}
-
-// 原生 SQL 查询
-async function queryBySql(sql: string): Promise<IUser[]> {
-    if (!rdbStore) return []
-
-    try {
-        const resultSet = await rdbStore.querySql(sql)
-        const users: IUser[] = []
-
-        while (resultSet.goToNextRow()) {
-            users.push({
-                name: resultSet.getString(resultSet.getColumnIndex('name')),
-                age: resultSet.getLong(resultSet.getColumnIndex('age')),
-                email: resultSet.getString(resultSet.getColumnIndex('email'))
-            })
+    } catch (failure) {
+        if (failure instanceof Error) {
+            throw failure
         }
-
-        resultSet.close()
-        return users
-    } catch (err) {
-        console.error(`queryBySql failed: ${(err as Error).message}`)
-        return []
+        throw new Error("Loading users failed")
     }
 }
 ```
 
-### 更新数据
+从调用方限制实际分页预算。查询异常由调用方呈现错误或重试，成功且空结果才能展示空态。需要最终一致分页时，核对同值排序、并发更新与重载边界。
 
-```typescript
-async function updateUser(id: number, user: Partial<IUser>): Promise<number> {
-    if (!rdbStore) return 0
+### 插入、修改与事务
 
-    const valueBucket: relationalStore.ValuesBucket = {}
-    if (user.name) valueBucket.name = user.name
-    if (user.age !== undefined) valueBucket.age = user.age
-    if (user.email) valueBucket.email = user.email
-
-    const predicates = new relationalStore.RdbPredicates('user')
-    predicates.equalTo('id', id)
-
-    try {
-        const changedRows = await rdbStore.update(valueBucket, predicates)
-        return changedRows
-    } catch (err) {
-        console.error(`updateUser failed: ${(err as Error).message}`)
-        return 0
-    }
-}
-```
-
-### 删除数据
-
-```typescript
-async function deleteUser(id: number): Promise<number> {
-    if (!rdbStore) return 0
-
-    const predicates = new relationalStore.RdbPredicates('user')
-    predicates.equalTo('id', id)
-
-    try {
-        const deletedRows = await rdbStore.delete(predicates)
-        return deletedRows
-    } catch (err) {
-        console.error(`deleteUser failed: ${(err as Error).message}`)
-        return 0
-    }
-}
-```
-
-### 查询条件构建
-
-```typescript
-const predicates = new relationalStore.RdbPredicates('user')
-
-// 等于
-predicates.equalTo('name', '张三')
-
-// 不等于
-predicates.notEqualTo('age', 25)
-
-// 范围
-predicates.between('age', 20, 30)
-
-// 大于 / 小于
-predicates.greaterThan('age', 18)
-predicates.lessThan('age', 60)
-
-// IN
-predicates.in('id', [1, 2, 3])
-
-// LIKE 模糊
-predicates.like('name', '%张%')
-
-// IS NULL / IS NOT NULL
-predicates.isNull('email')
-predicates.isNotNull('email')
-
-// 排序
-predicates.orderByAsc('age')
-predicates.orderByDesc('created_at')
-
-// 限制
-predicates.limitAs(10)
-predicates.offsetAs(0)
-```
-
----
+- 用 `relationalStore.ValuesBucket` 显式选字段。调用 `insert` 后核实新行 ID。部分更新区分字段未提供、空字符串、0、false 和业务上的清空。核对 `update`、`delete` 的谓词和受影响行数，避免误改整表。
+- API 14+ 可按支持情况用 `await store.createTransaction()`。在该事务对象上执行读写，所有步骤完成才 `await transaction.commit()`。失败且事务仍有效时 `await transaction.rollback()`，分别保留原始错误和清理失败。关闭事务前取完结果，不能把 ResultSet 带到事务外。
+- 低版本沿用匹配的事务 API，不混用两类上下文。验证中途故障、并发保存同一条记录、换号及重启后实际可读内容。
 
 ## 文件存储
 
-### 应用私有目录
+从当前上下文取得 `filesDir`、`cacheDir`、`tempDir`。不能靠固定目录、缓存或临时文件作为唯一副本。Unix 时间戳与同次开机的耗时分开保存。
 
-```typescript
-import { fileIo } from '@kit.CoreFileKit'
-import { common } from '@kit.AbilityKit'
+- `@kit.CoreFileKit` 的 `fileIo.open` 成功后，用 finally 配对关闭。按实际读取字节推进，非 ASCII 文本用正确编码并处理跨块字符，避免整文件分配和 `String.fromCharCode` 展开。
+- 仅 CREATE 与 WRITE_ONLY 无法保证旧文件被截短。对重要内容优先同目录写临时文件，处理短写与同步失败，验证完整性再替换，保留恢复路径。参见[快照与导出](native-persistence-export-scheduling.md)。
+- 校验相对路径和 URI 授权。区分不存在、无权访问与读取失败，检查 `access` 的实际返回值；最终以打开操作为准。
 
-// 获取应用私有目录
-let context = getContext(this) as common.UIAbilityContext
-let filesDir = context.filesDir           // /data/.../files/
-let cacheDir = context.cacheDir           // /data/.../cache/
-let tempDir = context.tempDir             // /data/.../temp/
-let preferencesDir = context.preferencesDir
+## UDMF 统一数据通路
 
-// 写入文件
-async function writeTextFile(fileName: string, content: string): Promise<void> {
-    const filePath = `${context.filesDir}/${fileName}`
-    const file = await fileIo.open(filePath, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY)
-    await fileIo.write(file.fd, content)
-    await fileIo.close(file.fd)
-}
+1. 先选场景。拖拽和剪贴板用对应载体传递 `UnifiedData`。公共数据通路按当前 SDK 的 `unifiedDataChannel.Options` 和意图选择，不能当成永久数据库或私密存储。
+2. 同一条内容的纯文本与 HTML 等不同表示用 `UnifiedRecord.addEntry`，多条独立内容用 `UnifiedData.addRecord`。接收方查支持类型后按需取 `getEntry`，大图延迟读取，保留可用的文本表示。
+3. `insertData` 成功后保存原始返回 key，用该 key 构造查询、更新和删除的选项。不能猜造 key，不能只按类型覆盖其他业务记录。查询为空可能是过期、已清理或范围不匹配。复测接收方只支持部分格式、重复消费、数据清理和访问被拒绝。
 
-// 读取文件
-async function readTextFile(fileName: string): Promise<string> {
-    const filePath = `${context.filesDir}/${fileName}`
-    const file = await fileIo.open(filePath, fileIo.OpenMode.READ_ONLY)
-    const stat = await fileIo.stat(filePath)
-    const buffer = new ArrayBuffer(stat.size)
-    await fileIo.read(file.fd, buffer)
-    await fileIo.close(file.fd)
-    return String.fromCharCode(...new Uint8Array(buffer))
-}
+## 本地查询与写入时延
 
-// 删除文件
-async function deleteFile(fileName: string): Promise<void> {
-    const filePath = `${context.filesDir}/${fileName}`
-    await fileIo.unlink(filePath)
-}
+按同一次操作记录打开存储、等待写锁、执行查询、遍历结果、解析与绑定、内容首次可见。逐段记行数和实际字节量。异步 query 很快，但随后同步遍历上万行仍会占住 UI 线程。冷开库与稳定查询分开报告。
 
-// 检查文件是否存在
-async function fileExists(fileName: string): Promise<boolean> {
-    const filePath = `${context.filesDir}/${fileName}`
-    try {
-        await fileIo.access(filePath)
-        return true
-    } catch {
-        return false
-    }
-}
+### 设置变化时整个页面顿一下
+
+- 区分轻量偏好、结构化记录和大文件。Preferences 适合小量设置，不能把整张历史列表序列化后在每次输入时重写。
+- XML 模式先改内存，在需要保证持久化的业务边界等待 flush。合并同一设置尚未提交的连续变化，但区分“用户界面已更新”和“已保存”。显式保存、切换账号等边界先处理最后一批，失败必须能回显或重试。
+- 多进程共享先检查存储模式。API 18+ 可用 `preferences.isStorageTypeSupported(preferences.StorageType.GSKV)` 探测，GSKV 实时写入，不能沿用 XML 的批量 flush 假设。变更格式前确认迁移、失败回退及历史版本。不要让旧进程继续写旧文件。
+- 比较一次拖动引起的写入次数、等待时间、重启后最终值和异常结束时的数据丢失窗口，不能只量最后一次 put。
+
+### 长列表翻页与热查询
+
+1. 固定过滤条件、排序、样本规模和页面大小。在开发副本用查询计划核实是否全表扫描、回表或额外排序。只取首屏需要的列，大图、附件和长正文按需加载。全文检索先核实目标分词器，缺少中文分词时明确回退能力。
+2. 深分页评估稳定的键集分页。以下示例中 `id` 是唯一整数，`created_at` 非空且在翻页期间不变。首页移除游标条件，后续使用上一页最后一行的时间与 ID 两次比较，绑定参数依序为账号、时间、时间、ID、条数。
+
+```sql
+SELECT id, title, created_at
+FROM note
+WHERE owner_id = ?
+  AND (created_at < ? OR (created_at = ? AND id < ?))
+ORDER BY created_at DESC, id DESC
+LIMIT ?
 ```
 
----
+3. 结合查询计划评估复合索引 `(owner_id, created_at, id)` 对读取和写入的净收益。可变排序或需要一致快照时另设版本边界。更换筛选条件、删除或刷新后重新定位游标。不要用“时间减一”跳过同一毫秒内的剩余记录。
+4. 绑定上一页的请求代次，过期结果不更新 UI。读取所需列后在 finally 中关闭 ResultSet，再执行无关业务。若把解析移出 UI，按 SDK 允许的方式传数据，不把数据库句柄或游标直接跨线程交付。
 
-## 最佳实践
+### 写入把读取挡住
 
-1. **Preferences vs RelationalStore 选择**
-   - 数据量 < 100KB、简单 KV → Preferences
-   - 结构化数据、复杂查询 → RelationalStore
+把文件解码、远程请求、用户等待移到事务外。事务内使用同一个事务上下文，成功再提交，失败回滚。不要为提高批吞吐无界放大事务；若分批重试，按唯一业务键去重，并明确是否允许部分成功。对照提交耗时、读等待、写放大、迁移后索引及前台帧时间。
 
-2. **敏感数据加密**
-   - 不要明文存储密码、Token
-   - 使用 `@ohos.security.cryptoFramework` 加密后再存储
+### 验收
 
-3. **数据版本管理**
-   - RelationalStore 表结构变更时，在 `onCreate` / `onUpgrade` 中处理迁移
-
-4. **异步操作**
-   - 所有存储操作都是异步的，必须使用 `await` 或回调
-
-5. **初始化时机**
-   - Preferences 在 `EntryAbility.onCreate` 中初始化
-   - RelationalStore 在首次使用时按需初始化
-
-6. **数据清理**
-   - `cacheDir` 和 `tempDir` 可被系统清理，不要存重要数据
-   - 定期清理过期缓存
-
-7. **所有存储操作必须 try-catch**
-   - Preferences 的 `get`、`put`、`delete`、`flush`、`has` 等方法均可能抛出异常
-   - RelationalStore 的 `insert`、`update`、`delete`、`querySql` 等方法均可能抛出异常
-   - 每个 await 调用都应包裹在 try-catch 中，防止单个操作失败导致整个应用崩溃
-
-8. **时间计算使用 systemDateTime.getTime() 而非 Date.now() / new Date()**
-   - 涉及时间戳、耗时、超时、排序等计算时，不使用 `Date.now()` / `new Date()`
-   - 推荐使用 `@kit.BasicServicesKit` 中的 `systemDateTime.getTime()` 获取毫秒级时间戳
-   - 示例：`import { systemDateTime } from '@kit.BasicServicesKit'; const timestamp = systemDateTime.getTime()`
+用时间戳重复、翻页间插入和删除、切账号后旧请求晚到、慢盘和磁盘不足样本验证。分别报告首屏可用时间、深页 P95、读取行数与字节、长帧、写入次数及数据正确性。写失败不能变成“保存成功”，查询失败不能显示“无数据”。
