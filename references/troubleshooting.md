@@ -39,94 +39,29 @@
 
 修改后用原模块和构建变体复编，检查完整诊断和最终构建结果。
 
-### ❌ `Cannot find name 'xxx'`
+### 名称、类型和字段报错
 
-**原因**：变量/函数未定义或未导入
+- `Cannot find name`。从当前模块的真实导出核对名称、别名、相对路径、大小写和 SDK 版本。不要为消除错误创建空实现。
+- `Type ... is not assignable`。核对调用者与被调用者的类型，尤其是从网络或路由进入的字符串 ID 与数值 ID。先校验再转换。
+- `Property ... does not exist`。可选链只能处理访问对象为空，不能为类型添加未声明的字段。若字段确实是可选的，在具名类型中声明并为缺失值提供回退。
 
-**解决**：
 ```typescript
-// 检查是否导入
-import { router } from '@kit.ArkUI'
-
-// 检查变量是否声明
-let userName: string = ''  // 不要忘记 let/const
-```
-
-### ❌ `Type 'xxx' is not assignable to type 'yyy'`
-
-**原因**：类型不匹配
-
-**解决**：
-```typescript
-// 检查类型定义
-interface IUser {
-    id: number
+interface Person {
     name: string
+    age?: number
 }
 
-// 错误：传入类型不对
-const user: IUser = { id: '123', name: '张三' }  // id 应该是 number
-
-// 正确
-const user: IUser = { id: 123, name: '张三' }
-```
-
-### ❌ `Property 'xxx' does not exist on type 'yyy'`
-
-**原因**：访问了对象上不存在的属性
-
-**解决**：
-```typescript
-// 错误
-let data = { name: '张三' }
-console.log(data.age)  // age 不存在
-
-// 正确：使用可选链
-console.log(data?.age)
-
-// 或定义完整接口
-interface IPerson {
-    name: string
-    age?: number  // 可选属性
+function displayAge(person?: Person): string {
+    const age = person?.age
+    return age === undefined ? '未填写' : String(age)
 }
 ```
 
-### ❌ `ArkTS:Cannot use 'any' type`
+对于动态键值，按实际语义选择 Record 或 Map。不要用 any 或强制断言掩盖服务端字段变化。
 
-**原因**：ArkTS 禁止使用 `any`
+### 枚举成员或类型报错
 
-**解决**：
-```typescript
-// ❌ 禁止
-let data: any = {}
-
-// ✅ 使用具体类型
-let data: Record<string, string> = {}
-
-// ✅ 已知结构时声明 interface
-interface IUserData {
-    id: number
-    name: string
-}
-let userData: IUserData = { id: 1, name: 'Tom' }
-```
-
-### ❌ `ArkTS:Cannot use 'enum'`
-
-**原因**：ArkTS 禁止使用 `enum`
-
-**解决**：
-```typescript
-// ❌ 禁止
-enum Status { Loading, Success, Error }
-
-// ✅ 使用常量类，避免 enum、字面量类型和 as const
-class Status {
-    static readonly Loading: string = 'loading'
-    static readonly Success: string = 'success'
-    static readonly Error: string = 'error'
-}
-```
+先核对报错位置是枚举声明、动态索引、声明合并还是成员的实际类型。优先使用单一声明和明确的常量值，避免以 `as const` 和 `keyof typeof` 拼装替代类型。参见[状态枚举示例](arkts-syntax.md#常用类型)。
 
 ### ❌ `ArkTS:Cannot use 'for...in'`
 
@@ -158,380 +93,75 @@ for (let i = 0; i < items.length; i++) {
 
 ## 运行时错误
 
-### ❌ `Cannot read property 'xxx' of undefined`
+有 faultlog、应用无响应、崩溃或 Kit 接口报错时，先按[运行故障分诊](memory-and-faults.md#运行故障分诊)核对进程、时间窗和事件，再追到具体业务调用。
 
-**原因**：访问了 `undefined` 或 `null` 的属性
+### 运行时对象为空
 
-**解决**：
-```typescript
-// ❌ 危险
-let name = user.profile.name
+区分数据尚未到达、解析失败、组件已复用和对象已释放。对可缺失的展示字段使用 `user?.profile?.name ?? '未填写'`，对必须存在的身份、状态和资源应显式失败并保留重试或返回路径。
 
-// ✅ 使用可选链
-let name = user?.profile?.name ?? '默认名称'
+### JSON 解析失败或字段为空
 
-// ✅ 提前判空
-if (user && user.profile) {
-    let name = user.profile.name
-}
-```
+区分空响应、非 JSON 错误页、传输尚未完成、语法错误和字段结构不匹配。先检查响应码和内容类型，流式请求完成协议解帧后再解析。捕获语法错误并在运行时校验必需字段与类型，不能只做类型断言。记录状态码、请求标识和脱敏错误，避免输出完整响应。
 
-### ❌ `JSON.parse error`
-
-**原因**：JSON 字符串格式错误
-
-**解决**：
-```typescript
-// ❌ 直接解析可能崩溃
-let data = JSON.parse(jsonStr)
-
-// ✅ try-catch 包裹
-try {
-    let data = JSON.parse<IUserData>(jsonStr)
-} catch (e) {
-    console.error('JSON parse failed:', e)
-    // 处理错误
-}
-```
-
-### ❌ `Network request failed`
-
-**原因**：网络请求失败
-
-**检查项**：
-1. 是否在 `module.json5` 中声明 `ohos.permission.INTERNET` 权限
-2. URL 是否正确（是否包含协议 `https://`）
-3. 设备是否联网
-4. 服务器是否可访问
-
-```json
-// module.json5
-{
-    "module": {
-        "requestPermissions": [
-            { "name": "ohos.permission.INTERNET" }
-        ]
-    }
-}
-```
+网络连接、HTTP 状态和数据格式按[网络请求问题](#网络请求问题)分别排查。
 
 ---
 
 ## UI 渲染问题
 
-### ❌ 组件不显示
+### 页面空白或内容溢出
 
-**排查步骤**：
-1. 检查父容器是否设置了 `width` / `height`
-2. 检查是否被其他组件遮挡（`Stack` 层级）
-3. 检查 `visibility` 属性
-4. 检查条件渲染 `if` 的条件
+先检查节点是否创建、条件分支、父容器约束、可见性、层级和实际可用区域。给所有组件设满屏宽高或裁剪溢出可能掩盖真正占用空间的节点。优先保留必要操作，动态文本分配剩余宽度，按产品设计换行或滚动。具体见[窗口和容器断点](device-capabilities.md#窗口尺寸与响应式布局)。
 
-```typescript
-// 常见问题：没有设置尺寸
-Column() {
-    Text('内容')
-}
-// ❌ 没有设置尺寸，可能不可见
+### 键盘盖住输入框或输入栏跳动
 
-// ✅ 设置明确尺寸
-Column() {
-    Text('内容')
-}
-.width('100%')
-.height('100%')
-```
-
-### ❌ 列表不刷新
-
-**原因**：数据变化但 UI 未更新
-
-**解决**：
-```typescript
-// ❌ 直接修改数组元素不会触发刷新
-this.list[0].name = '新名称'
-
-// ✅ 方式1：替换整个数组
-this.list = [...this.list]
-
-// ✅ 方式2：使用 @Observed + @ObjectLink
-@Observed
-class Item {
-    name: string = ''
-}
-
-@Component
-struct ItemComponent {
-    @ObjectLink item: Item  // 深层监听
-}
-```
-
-### ❌ 布局溢出
-
-**原因**：子元素超出父容器
-
-**解决**：
-```typescript
-// ✅ 使用 clip 裁剪
-Image($r('app.media.banner'))
-    .width('100%')
-    .height(200)
-    .clip(true)  // 裁剪超出部分
-
-// ✅ 使用 layoutWeight
-Row() {
-    Text('标题').layoutWeight(1)  // 占据剩余空间
-    Button('操作').width(80)
-}
-```
-
-### ❌ 键盘弹起遮挡输入框
-
-**解决**：
-```typescript
-// 使用 expandSafeArea
-Column() {
-    TextInput()
-        .expandSafeArea([SafeAreaType.KEYBOARD])  // 键盘弹起时自动避让
-}
-```
+确认窗口现有的键盘避让模式、可滚动容器和已消费的安全距离。键盘弹起后测量焦点项与剩余视口是否相交，只滚动仍被遮挡的部分。`expandSafeArea` 用于扩展指定区域，不能用作自动上移输入框的开关。检查收起键盘、切换焦点、弹窗、横屏和多窗口场景，见[窗口避让](device-capabilities.md#沉浸式窗口与避让)。
 
 ---
 
 ## 网络请求问题
 
-### ❌ HTTP 请求无响应
+按[网络请求指南](network-http.md)核对 INTERNET 权限、目标地址、超时和客户端释放。先区分 DNS、连接、TLS、服务端返回和解析阶段。证书错误时核对主机名、证书链、设备时间和应用实际信任配置，不要关闭验证。
 
-**检查项**：
-1. 是否声明 `INTERNET` 权限
-2. 是否忘记调用 `destroy()`
-3. 超时时间是否过短
-
-```typescript
-// ✅ 正确流程
-let httpRequest = http.createHttp()
-try {
-    const response = await httpRequest.request(url, options)
-    // 处理响应
-} finally {
-    httpRequest.destroy()  // 必须销毁
-}
-```
-
-### ❌ HTTPS 证书问题
-
-**解决**：
-- 生产环境：使用正规 CA 证书
-- 测试环境：在 `module.json5` 中配置网络安全策略
-
-### ❌ 请求返回 401
-
-**原因**：未登录或 Token 过期
-
-**解决**：
-```typescript
-// 在请求拦截器中统一处理
-if (response.code === 401) {
-    // 清除本地 Token
-    await prefUtil.remove('token')
-    // 跳转登录页
-    router.replaceUrl({ url: 'pages/Login' })
-}
-```
+Network Kit 的 HTTP 状态字段是 `responseCode`。收到 401 时先核对认证域及本次账号，区分传输状态与自定义业务码。并发失效共用一次刷新，排除刷新请求自身。刷新完成后仅重放符合业务约定的操作。账号已切换时忽略旧响应，不能删除新账号的凭据或重复跳登录页。切网时再核对[恢复与重连](runtime-communication.md#切网与弱网恢复)。
 
 ---
 
 ## 状态管理问题
 
-### ❌ @State 不更新
+### 数据有变化但列表不刷新
 
-**原因**：
-1. 直接修改对象属性（非顶层）
-2. 修改数组元素
+定位谁写、哪个组件读取、读取的是对象引用还是字段。区分替换数组项、修改普通项的嵌套字段和可观察模型变化。浅复制整个数组仍保留旧项引用，不能保证所有子组件都会刷新。检查列表项稳定键、复用后参数同步和过期任务回写，见[刷新与复用](arkui-performance.md#arkui-首屏与刷新)。
 
-**解决**：
-```typescript
-// ❌ 直接修改对象属性
-this.user.name = '新名称'  // 不触发刷新
-
-// ✅ 整体替换对象，显式拷贝字段
-const newUser: IUser = {
-    id: this.user.id,
-    name: '新名称',
-    avatar: this.user.avatar
-}
-this.user = newUser
-
-// ❌ 直接修改数组元素
-this.list[0].name = '新名称'
-
-// ✅ 替换数组
-this.list = [...this.list]
-
-// ✅ 或使用 @Observed + @ObjectLink
-```
-
-### ❌ @Link 传参错误
-
-**原因**：忘记使用 `$` 传递引用
-
-**解决**：
-```typescript
-// ❌ 错误：直接传值
-Child({ count: this.count })
-
-// ✅ 正确：使用 $ 传递引用
-Child({ count: $count })
-```
-
-### ❌ @Provide / @Consume 找不到
-
-**原因**：名称不匹配或不在同一组件树
-
-**解决**：
-```typescript
-// 确保名称一致
-@Provide theme: string = 'dark'  // 提供者
-@Consume theme: string           // 消费者
-
-// 使用别名
-@Provide('appTheme') theme: string = 'dark'
-@Consume('appTheme') currentTheme: string
-```
+V1 使用 `@Link` 要传入可绑定状态，使用 `@Provide` 和 `@Consume` 核对别名与祖先关系。V2 按已有传参和事件约定检查，不混套不同体系的装饰器。详见[状态管理](arkui-state-migration.md)。
 
 ---
 
 ## 权限管理
 
-### ❌ 权限未声明
-
-**现象**：调用 API 报错 `Permission denied`
-
-**解决**：
-```json
-// module.json5 中声明权限
-{
-    "module": {
-        "requestPermissions": [
-            { "name": "ohos.permission.INTERNET" },
-            { "name": "ohos.permission.GET_WIFI_INFO" },
-            { "name": "ohos.permission.APPROXIMATELY_LOCATION" },
-            { "name": "ohos.permission.LOCATION" }
-        ]
-    }
-}
-```
-
-### ❌ 动态授权被拒绝
-
-**原因**：敏感权限需要运行时弹窗授权
-
-**解决**：
-```typescript
-import { abilityAccessCtrl, bundleManager, Permissions } from '@kit.AbilityKit'
-
-async function requestPermission(context: Context, permission: Permissions): Promise<boolean> {
-    const atManager = abilityAccessCtrl.createAtManager()
-    try {
-        const result = await atManager.requestPermissionsFromUser(context, [permission])
-        return result.authResults[0] === 0  // 0 = 授权成功
-    } catch (err) {
-        console.error(`请求权限失败: ${(err as Error).message}`)
-        return false
-    }
-}
-
-// 使用
-const granted = await requestPermission(this.context, 'ohos.permission.LOCATION')
-if (granted) {
-    // 执行需要权限的操作
-} else {
-    promptAction.showToast({ message: '需要位置权限才能使用此功能' })
-}
-```
-
-### 常用权限分级
-
-| 权限 | 类型 | 说明 |
-|------|------|------|
-| `ohos.permission.INTERNET` | normal | 网络访问（声明即可） |
-| `ohos.permission.GET_WIFI_INFO` | normal | WiFi 信息（声明即可） |
-| `ohos.permission.APPROXIMATELY_LOCATION` | user_grant | 大概位置（需动态授权） |
-| `ohos.permission.LOCATION` | user_grant | 精确位置（需动态授权） |
-| `ohos.permission.CAMERA` | user_grant | 相机（需动态授权） |
-| `ohos.permission.READ_MEDIA` | user_grant | 读取媒体文件（需动态授权） |
-| `ohos.permission.WRITE_MEDIA` | user_grant | 写入媒体文件（需动态授权） |
-| `ohos.permission.NOTIFICATION_CONTROLLER` | system_core | 通知（系统应用才有） |
+1. 区分设备能力、模块权限声明、用户授权、当前服务开关和应用资格。按当前构建变体核对实际使用该能力的模块、弹窗理由、使用场景和目标 API，不要把系统专有权限当成普通运行时申请项。
+2. 对需要用户授权的能力，在用户发起操作时使用有效 UIAbilityContext，经 `abilityAccessCtrl.createAtManager()` 调用 `requestPermissionsFromUser`。按实际返回的权限和结果逐项核对，处理取消、拒绝及请求本身失败。不要只看数组第一项。
+3. [定位](device-integration.md#定位与后台功耗)区分近似、精确和后台权限。仅需用户选图时优先[系统选择器](media-pipeline.md#图片加载与编辑)，不要为单次选择扩大媒体访问范围。通知授权按[推送与实况窗](system-services.md#推送与实况窗)处理。
+4. 权限撤回后停止依赖该权限的在途操作。返回前台时重新读取授权状态，保留可用的手动路径，避免重复弹出请求。
 
 ---
 
 ## 性能问题
 
-### ❌ 列表滚动卡顿
+新版本性能下降、点击后迟迟没有反馈或滑动丢帧，先按[线上报告](performance.md#apms-线上性能分析)缩小范围，能复现时用[帧分析](performance.md#点击响应与首个变化帧)定位。若首次反馈及时但详情内容慢，再按瓶颈评估[智能预渲染](arkui-performance.md#列表详情预渲染)。
 
-**原因**：列表项过于复杂或未使用懒加载
+### 列表和页面加载慢
 
-**解决**：
-```typescript
-// ✅ 使用 LazyForEach
-List() {
-    LazyForEach(this.dataSource, (item: IItem) => {
-        ListItem() {
-            ItemComponent({ item })
-        }
-    })
-}
-.cachedCount(5)  // 缓存屏幕外 item
+固定同一数据量，对照第一次进入和再次进入。查清最慢阶段再修改：
 
-// ✅ 减少列表项复杂度
-// 避免在 ListItem 中使用复杂动画
-```
+- 列表创建或布局慢，检查实际构建项、稳定 key 和单项成本。按设备和滚动速度实测缓存预算。
+- 任务早已提交但迟迟没有开始，查[队列等待](performance.md#后台任务与-ffrt-排队分析)。查询慢则区分执行、遍历和绑定，见[本地数据时延](storage.md#本地查询与写入时延)。
+- 首屏可交互前有非必要工作时，检查能否延后或合并。区分首次创建和每次显示，防止切回页面重复请求。AI 回答已有数据但气泡为空时查[缓冲与控制器就绪顺序](ai-retrieval.md#流式对话与-markdown-渲染)。
 
-### ❌ 页面加载慢
+### 内存占用高或持续增长
 
-**原因**：首屏数据过多或同步加载
-
-**解决**：
-```typescript
-// ✅ 分步加载
-aboutToAppear() {
-    this.loadEssentialData()  // 先加载必要数据
-}
-
-onPageShow() {
-    this.loadSecondaryData()  // 页面显示后加载次要数据
-}
-
-// ✅ 使用骨架屏
-if (this.loading) {
-    SkeletonScreen()
-} else {
-    RealContent()
-}
-```
-
-### ❌ 内存泄漏
-
-**原因**：未清理定时器、监听器
-
-**解决**：
-```typescript
-@Component
-struct MyComponent {
-    private timer: number = -1
-
-    aboutToAppear() {
-        this.timer = setInterval(() => { }, 1000)
-    }
-
-    aboutToDisappear() {
-        // ✅ 必须清理
-        if (this.timer !== -1) {
-            clearInterval(this.timer)
-        }
-    }
-}
-```
+- 单次进入、切换页签或新版升级后峰值偏高，按[内存预算](memory-and-faults.md#内存预算与版本回归)对照页面树、堆、文件映射和图形占用。
+- 多轮进出后对象、缓冲或 FD 持续增加，按[泄漏分析](memory-and-faults.md#资源泄漏定位)回查强引用和释放路径。例如定时器按页面生命周期启动时，检查重复启动、退出时清理及已排队回调。一次快照只能提供候选。
 
 ---
 
@@ -591,20 +221,10 @@ hdc shell                     # 进入设备 shell
 hdc log -x                    # 查看日志
 ```
 
-### ❌ 签名配置错误
+### 安装签名失败
 
-**现象**：安装 HAP 时报签名错误
+先核对目标设备、产品、bundleName、证书、Profile 与已安装版本的签名关系。保留首次安装错误和实际产物路径。不要自动更换签名、卸载用户应用或改写本机配置来掩盖安装失败。
 
-**解决**：
-1. 在 AGC（AppGallery Connect）创建项目和应用
-2. 生成调试签名证书和 Profile
-3. 在 DevEco Studio → File → Project Structure → Signing Configs 中配置
-4. 勾选「Automatically generate signature」
+### 真机运行白屏
 
-### ❌ 真机运行白屏
-
-**排查步骤**：
-1. 检查 EntryAbility 中 `loadContent` 路径是否正确
-2. 检查 `main_pages.json` 中是否注册了页面
-3. 查看 log 日志是否有崩溃信息
-4. 检查是否缺少权限导致功能异常
+先确认原进程是否仍在。进程已退出时核对退出证据，仍存活时区分冷启动、跳转和清栈，按[存活白屏排查](memory-and-faults.md#存活白屏或启动空窗)检查剩余可见内容。
