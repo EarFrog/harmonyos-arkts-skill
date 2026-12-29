@@ -31,6 +31,8 @@ Android 转鸿蒙从[迁移计划](references/android-migration.md)开始，对�
 
 接入 Kit 先核实当前重载、起始版本、系统能力、权限、设备与服务资格，再确定不可用时的回退。只查实际使用的业务能力。
 
+- 内容处理涉及[语音、检索与流式对话](references/ai-retrieval.md)、[端侧模型与 CANN](references/native-compute.md)。
+
 ### Native 与图形
 
 有 .so、C/C++、XComponent 或原生故障时，先用下方只读工具盘点工程，按[工程审查](references/native-engineering-lessons.md)追踪 [ArkTS 门面](references/native-arkts-interop.md) → [Node-API 注册](references/native-napi-process.md) → [CMake、ABI 与打包](references/native-cmake-build.md)。对照[本地头文件](references/native-official-node-api-guide.md)确认契约。同步维护实现、类型声明与调用方。
