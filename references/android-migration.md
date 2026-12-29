@@ -21,6 +21,7 @@
 
 | 任务 | 参考文档 |
 |------|---------|
+| 已有共享 Kotlin 业务或 Compose 页面 | [KMP/CMP 复用边界](cross-platform.md#kmp-与-cmp-迁移和转场)；先盘点可复用内容，剩余平台 UI 再做映射 |
 | Android XML / Activity / Fragment UI 迁移 | [android-ui-mapping.md](android-ui-mapping.md) |
 | Android 资源转换 | [android-resource-migration.md](android-resource-migration.md) |
 | ArkUI 布局实现 | [ui-layout.md](ui-layout.md) |

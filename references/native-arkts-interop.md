@@ -11,6 +11,8 @@
 
 ## 门面边界
 
+涉及 UI 节点跨层传递时，先按[原生节点挂载方向](cross-platform.md#taro-混编与原生节点)确认父节点和释放责任。
+
 优先让一个 ArkTS bridge 成为原始 `.so` 的唯一导入点：
 
 ```typescript
@@ -54,6 +56,8 @@ const foo = nativeModule as FooNativeModule
 
 ## ArrayBuffer 和二进制协议
 
+模型异步编译时尤其要确认指针持有期。示例见 [CANN Kit 离线模型生命周期](native-compute.md#cann-kit-音频推理)。
+
 协议至少写明：
 
 - magic/schema version。
@@ -86,6 +90,8 @@ if (count > kMaxPoints || count > byteLength / kStride) {
 同一 ArrayBuffer 只在以下条件下可立即复用：Native callback 在返回前已经同步消费或复制内容。若工作被排入 async work、render queue 或后台线程，必须复制数据、转移所有权，或持有能保证 backing store 生命周期的正式引用模型。
 
 ## 异步模型选择
+
+跨进程时先确认[IPC 连接、协议与资源归属](runtime-communication.md#进程通信与代理生命周期)。同进程 JS 桥接沿用以下模型。
 
 ### ArkTS taskpool 包装同步 Native
 

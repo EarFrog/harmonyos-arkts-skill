@@ -23,11 +23,11 @@ description: >-
 
 处理[导航、转场和恢复](references/navigation-router.md)时，区分隐藏、复用和销毁。对照设计、主题和无障碍核对反馈和焦点。跨窗口问题先量可用区域、避让与姿态，再查首帧、刷新、滑动与预渲染。
 
-在[请求](references/network-http.md)、[本地存储](references/storage.md)和网络恢复或 IPC之间明确数据归属、取消和重试语义。处理 Promise 的失败与清理，提交异步结果前核对账号、记录和代次。时间戳与持续时间分开，耗时使用同一时钟和单位。
+在[请求](references/network-http.md)、[本地存储](references/storage.md)和[网络恢复或 IPC](references/runtime-communication.md)之间明确数据归属、取消和重试语义。处理 Promise 的失败与清理，提交异步结果前核对账号、记录和代次。时间戳与持续时间分开，耗时使用同一时钟和单位。
 
 ### 迁移与平台能力
 
-Android 转鸿蒙从[迁移计划](references/android-migration.md)开始，对照[组件与页面](references/android-ui-mapping.md)及[资源与限定词](references/android-resource-migration.md)验证行为。
+Android 转鸿蒙从[迁移计划](references/android-migration.md)开始，对照[组件与页面](references/android-ui-mapping.md)及[资源与限定词](references/android-resource-migration.md)验证行为。已有 ArkUI-X、KMP/CMP 或 Taro 项目先确认[共享代码与宿主边界](references/cross-platform.md)，只迁移确有差异的部分。
 
 接入 Kit 先核实当前重载、起始版本、系统能力、权限、设备与服务资格，再确定不可用时的回退。只查实际使用的业务能力。
 
