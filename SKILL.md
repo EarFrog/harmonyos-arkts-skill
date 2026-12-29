@@ -37,7 +37,7 @@ Android 转鸿蒙从[迁移计划](references/android-migration.md)开始，对�
 
 有 .so、C/C++、XComponent 或原生故障时，先用下方只读工具盘点工程，按[工程审查](references/native-engineering-lessons.md)追踪 [ArkTS 门面](references/native-arkts-interop.md) → [Node-API 注册](references/native-napi-process.md) → [CMake、ABI 与打包](references/native-cmake-build.md)。对照[本地头文件](references/native-official-node-api-guide.md)确认契约。同步维护实现、类型声明与调用方。
 
-检查参数数量、类型、范围和返回状态。JS 值只在所属环境、线程和作用域使用。写清缓冲区布局、所有权及释放时点，按[线程与生命周期](references/native-safety.md)处理取消和异常。图形与数据变更需区分[业务主状态](references/native-architecture-patterns.md)和可重建缓存，按需查[画布与手写](references/native-canvas-performance.md)、[渲染架构](references/native-rendering-architecture.md)、[持久化与导出](references/native-persistence-export-scheduling.md)。黑屏、加载和崩溃按[原生排障](references/native-debugging.md)核实。
+检查参数数量、类型、范围和返回状态。JS 值只在所属环境、线程和作用域使用。写清缓冲区布局、所有权及释放时点，按[线程与生命周期](references/native-safety.md)处理取消和异常。图形与数据变更需区分[业务主状态](references/native-architecture-patterns.md)和可重建缓存，按需查[画布与手写](references/native-canvas-performance.md)、[渲染架构](references/native-rendering-architecture.md)、[持久化与导出](references/native-persistence-export-scheduling.md)、[游戏与图形加速](references/game-services.md)、[AR 和空间重建](references/ar-spatial.md)。黑屏、加载和崩溃按[原生排障](references/native-debugging.md)核实。
 
 ## 本地只读工具
 
