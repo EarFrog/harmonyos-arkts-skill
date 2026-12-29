@@ -123,31 +123,11 @@ entry → feature_user → common
       → feature_cart → common
 ```
 
-**原则**：
-- `entry` 依赖所有 `feature_*` 和 `common`
-- `feature_*` 只依赖 `common`，不相互依赖
-- `common` 不依赖任何业务模块
+示例中的 feature 按业务依赖 common。检查实际入口、共享包和构建变体，避免让公共层反向导入业务实现。出现循环时先定位具体文件的双向引用，必要时将公共契约下沉或由调用方注入。
 
 ### HAR 共享包
 
-```typescript
-// common 模块的 oh-package.json5
-{
-    "name": "common",
-    "version": "1.0.0",
-    "description": "公共共享模块",
-    "main": "index.ets",
-    "author": "",
-    "license": "ISC"
-}
-
-// 避免从 common 聚合入口导入，按具体源码文件导入
-import { Header } from 'common/src/main/ets/components/common/Header'
-import { formatDate } from 'common/src/main/ets/utils/DateUtil'
-import { ApiConstants } from 'common/src/main/ets/constants/ApiConstants'
-```
-
----
+核对 oh-package.json5 中的 name、main 和实际导出。跨包使用已公开的入口或子路径，包内优先引用具体模块，不依赖三方包私有目录。聚合导出可能把无关初始化带到首屏。按[启动依赖与副作用](performance.md#冷启动与模块加载)核对报告，再决定是否拆分入口。
 
 ## 命名规范
 
@@ -314,33 +294,11 @@ Image($rawfile('images/banner.png'))
 
 ## 最佳实践
 
-### 1. 目录层级控制
+### 目录和导入
 
-- 源码目录深度不超过 5 层
-- 单个文件不超过 500 行，超过则拆分
+优先沿用项目分层，按职责和真实依赖拆分文件。同一能力保留一个公开契约。调整模块边界时同时核对 import、再导出、模块注册、产品配置和所有消费方。
 
-### 2. 导入导出规范
-
-```typescript
-// 推荐：按类型分组导入
-import { router } from '@kit.ArkUI'
-import { http } from '@kit.NetworkKit'
-
-import { UserCard } from '../components/UserCard'
-import { formatDate } from '../utils/DateUtil'
-import { IUser } from '../models/IUser'
-
-// 导出：统一从 index.ets 导出
-// components/index.ets
-export { Header } from './Header'
-export { Footer } from './Footer'
-export { UserCard } from './business/UserCard'
-
-// 使用时
-import { Header, Footer, UserCard } from '../components'
-```
-
-### 3. 页面路由配置
+### 页面路由配置
 
 ```json
 // main_pages.json
@@ -355,13 +313,13 @@ import { Header, Footer, UserCard } from '../components'
 }
 ```
 
-### 4. 模块化建议
+### 模块化建议
 
 - 小型项目：单 `entry` 模块即可
 - 中型项目：`entry` + `common`
 - 大型项目：`entry` + 多个 `feature_*` + `common`
 
-### 5. 注释规范
+### 注释规范
 
 ```typescript
 /**

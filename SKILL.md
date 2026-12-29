@@ -13,7 +13,7 @@ description: >-
 
 - 开发功能时，先说清用户如何进入、看到什么、失败或取消后如何继续。复用[工程已有的模块和资源](references/project-structure.md)，区分业务源码、生成文件与未启用的实现。
 - 修复问题时，先保留可复现输入，定位第一个偏离预期的步骤。分别处理[编译与运行错误](references/troubleshooting.md)、内存增长和运行故障。只有静态证据时，标明待验证的假设。
-- 优化体验时，先按同一动作的时间线区分等待、计算、页面更新与上屏。比如列表图片出现晚，先分清网络首包、队列等待、解码和刷新各占多久。一次改变一个主要变量，同时检查内存、功耗、正确性和首次交互代价。
+- 优化体验时，先按[同一动作的时间线](references/performance.md)区分等待、计算、页面更新与上屏。比如列表图片出现晚，先分清网络首包、队列等待、解码和刷新各占多久。一次改变一个主要变量，同时检查内存、功耗、正确性和首次交互代价。
 
 ## 实现与审查
 
@@ -45,7 +45,7 @@ Android 转鸿蒙从[迁移计划](references/android-migration.md)开始，对�
 python3 "$SKILL_ROOT/scripts/audit_harmony_native.py" "$PROJECT_ROOT"
 ```
 
-[工程审计](scripts/audit_harmony_native.py)检查静态契约。
+[工程审计](scripts/audit_harmony_native.py)检查静态契约。[依赖图](scripts/import_graph.py)和[队列耗时](scripts/queue_report.py)读取已有文件。输入格式和解释见性能章节。
 
 ## 验证与交付
 
