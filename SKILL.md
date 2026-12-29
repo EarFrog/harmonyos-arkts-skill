@@ -31,7 +31,7 @@ Android 转鸿蒙从[迁移计划](references/android-migration.md)开始，对�
 
 接入 Kit 先核实当前重载、起始版本、系统能力、权限、设备与服务资格，再确定不可用时的回退。只查实际使用的业务能力。
 
-- 内容处理涉及[语音、检索与流式对话](references/ai-retrieval.md)、[端侧模型与 CANN](references/native-compute.md)。
+- 内容处理涉及[图片、相机、播放与文档](references/media-pipeline.md)、[音频编创](references/audio-pipeline.md)、[语音、检索与流式对话](references/ai-retrieval.md)、[端侧模型与 CANN](references/native-compute.md)。
 
 ### Native 与图形
 
