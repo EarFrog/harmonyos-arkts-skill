@@ -21,7 +21,7 @@ description: >-
 
 沿用项目的[ArkTS 语法与类型约定](references/arkts-syntax.md)。先确认 [V1/V2 状态所有权](references/arkui-state-migration.md)，避免在 build 中执行请求或写状态。按[布局约束](references/ui-layout.md)使用 vp，字号通常用 fp，像素接口在所属 UIContext 边界转换。
 
-处理[导航、转场和恢复](references/navigation-router.md)时，区分隐藏、复用和销毁。对照设计、主题和无障碍核对反馈和焦点。跨窗口问题先量可用区域、避让与姿态，再查[首帧、刷新、滑动与预渲染](references/arkui-performance.md)。
+处理[导航、转场和恢复](references/navigation-router.md)时，区分隐藏、复用和销毁。对照[设计、主题和无障碍](references/arkui-experience.md)核对反馈和焦点。跨窗口问题先量[可用区域、避让与姿态](references/device-capabilities.md)，再查[首帧、刷新、滑动与预渲染](references/arkui-performance.md)。
 
 在[请求](references/network-http.md)、[本地存储](references/storage.md)和[网络恢复或 IPC](references/runtime-communication.md)之间明确数据归属、取消和重试语义。处理 Promise 的失败与清理，提交异步结果前核对账号、记录和代次。时间戳与持续时间分开，耗时使用同一时钟和单位。
 
