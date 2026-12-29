@@ -32,7 +32,7 @@ Android 转鸿蒙从[迁移计划](references/android-migration.md)开始，对�
 接入 Kit 先核实当前重载、起始版本、系统能力、权限、设备与服务资格，再确定不可用时的回退。只查实际使用的业务能力。
 
 - 账号和业务数据涉及[认证、支付与广告](references/account-payment-ads.md)、[敏感数据与密钥](references/data-protection.md)、[受管设备与策略](references/managed-policies.md)。
-- 应用入口与互联涉及[设备连接与定位](references/device-integration.md)、[地图、扫码和分享](references/map-scan-share.md)。
+- 应用入口与互联涉及[元服务和意图](references/atomic-service-intent.md)、[系统服务与推送](references/system-services.md)、[桌面、输入与传感](references/system-interaction.md)、[设备连接与定位](references/device-integration.md)、[地图、扫码和分享](references/map-scan-share.md)。
 - 内容处理涉及[图片、相机、播放与文档](references/media-pipeline.md)、[音频编创](references/audio-pipeline.md)、[视觉识别](references/vision-workflows.md)、[语音、检索与流式对话](references/ai-retrieval.md)、[端侧模型与 CANN](references/native-compute.md)。
 
 ### Native 与图形
