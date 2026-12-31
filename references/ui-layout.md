@@ -12,7 +12,7 @@
 8. [动画系统](#动画系统)
 9. [手势交互](#手势交互)
 10. [性能优化](#性能优化)
-11. [窗口沉浸式与响应式布局](#窗口沉浸式与响应式布局)
+11. [窗口沉浸式与响应式布局](#窗口沉浸式与响应式布局) · [栅格与内容列数](#栅格与内容列数)
 12. [命令式节点](#命令式节点)
 
 ## 根据问题定位入口
@@ -33,6 +33,7 @@
 | `Flex` | 弹性布局 | `.direction()`, `.wrap()`, `.justifyContent()` |
 | `List` | 滚动列表 | `LazyForEach`, `.cachedCount()` |
 | `Grid` | 网格布局 | `.columnsTemplate()`, `.rowsTemplate()` |
+| [`GridRow` / `GridCol`](#栅格与内容列数) | 按窗口或容器宽度分配栅格 | `breakpoints`、`columns`、`gutter`、`span` |
 | `Scroll` | 可滚动区域 | `.scrollable()`, `.scrollBar()` |
 | `Tabs` | 标签页 | `.tabBar()`, `.scrollable()` |
 | `Swiper` | 轮播 | `.autoPlay()`, `.interval()` |
@@ -419,7 +420,7 @@ struct SheetDemo {
 
 ### 响应式尺寸
 
-用百分比、`layoutWeight` 和尺寸约束处理连续伸缩。切换列数、分栏或导航形态时按[窗口或容器断点](#窗口沉浸式与响应式布局)决策。`display.getDefaultDisplaySync().width` 是显示屏宽度（px），分屏、自由窗口和侧栏中的可用宽度可能小得多。
+多端页面优先按[栅格](#栅格与内容列数)分配内容宽度，格内用百分比、`layoutWeight` 和尺寸约束处理连续伸缩。页面分栏和导航形态优先看[系统窗口断点](device-capabilities.md#选择窗口断点接口)。`display.getDefaultDisplaySync().width` 是显示屏宽度（px），分屏、自由窗口和侧栏中的可用宽度可能小得多。
 
 ### px / vp 转换规则
 
@@ -648,6 +649,42 @@ Text('水平滑动')
 
 - 若标题或操作被系统栏、挖孔、键盘遮住，按[沉浸式窗口与避让](device-capabilities.md#沉浸式窗口与避让)确认哪些边已由框架保护。
 - 若去除遮挡后仍然截断、留白或分栏错误，按[窗口变化与响应式布局](device-capabilities.md#窗口尺寸与响应式布局)区分窗口和局部容器，复测窄宽往返。
+
+### 栅格与内容列数
+
+多端适配优先复用项目栅格规范。先确定参照区域和各档总格数，再分配每个内容块的跨度、边距和间距。缺少现成规范时可从下表的 4、8、12 格方案起步。用 `GridRow` / `GridCol`（API 9+）声明各档参数，让同一份内容自动换列，无需为每种设备复制布局或额外监听宽度。需要滚动的网格可用 [Grid / GridItem](#grid) 承载。
+
+- **整页**。栅格跟窗口变化时用默认的 `BreakpointsReference.WindowSize`。需要与[系统窗口断点](device-capabilities.md#宽度和高宽比)严格同步时，从系统枚举统一派生 `columns`、`span` 和间距，避免两套阈值分别驱动同一布局。
+- **局部**。侧栏旁的列表用 `BreakpointsReference.ComponentSize`。同时需要容器宽度和高宽比时，Stage API 26.0.0+ 可从 `@kit.ArkUI` 导入 `ContainerReader` 和 `Size`。双向绑定必填的 `size: this.containerSize!!`，按需绑定 `widthBreakpoint`、`heightBreakpoint`。状态字段避开组件已有的 `size` 方法。低版本仅换列用容器栅格，需要比例时用 `onAreaChange` 测量该容器。
+- **断点名称**。`GridRow` 默认阈值为 `['320vp', '600vp', '840vp']`，只启用 xs 到 lg。需要 xl 时可在末尾增加 `'1440vp'`，最多五个递增阈值、六档至 xxl。`onBreakpointChange` 返回该栅格的档名字符串，不能与系统枚举直接比较。自定义阈值从 xs 开始依次分档，见[单阈值示例](device-capabilities.md#容器断点示例)。按自身宽度判断时，避免在回调中修改自身 padding 或 margin 造成反复跨档。
+
+下面为常用设计取值，按项目规范调整。左右边距通过外层布局或 `padding`、`margin` 实现，`gutter` 控制相邻格间距。已扣除的边距和安全区不要再扣一次。
+
+| 参照宽度 W（vp） | 总格数 N | 单侧边距（vp） | 水平间距 G（vp） | 每项跨 4 格时每行项数 |
+| --- | --- | --- | --- | --- |
+| W < 600 | 4 | 16 | 8 或 16 | 1 |
+| 600 ≤ W < 840 | 8 | 24 | 12 | 2 |
+| W ≥ 840 | 12 | 32 | 16 或 20 | 3 |
+
+用扣完边距的内容宽度 C 计算，单格宽为 `(C - (N - 1) × G) / N`，跨 s 格的元素宽为 `s × 单格宽 + (s - 1) × G`。同一行的 `span` 与 `offset` 占用超过总格数会折行。12 格可以按 4 + 8 分栏，也可左右各留 2 格让正文占中间 8 格。
+
+**跨版本显式配置**。`GridRow.columns` 在 API 20 之前默认 12，API 20 起按 xs 到 xxl 依次默认 2、4、8、12、12、12。`gutter` 默认 0。只配置部分档位时，列数和跨度的补全规则也有版本差异。对需要一致的布局显式设置全部启用档位，或用固定总格数配合不同跨度。以下片段按容器宽度采用表中的 4、8、12 格，外层已处理边距，示例数据为唯一字符串。
+
+```typescript
+GridRow({
+  breakpoints: { reference: BreakpointsReference.ComponentSize },
+  columns: { xs: 4, sm: 4, md: 8, lg: 12 },
+  gutter: { x: { xs: 8, sm: 8, md: 12, lg: 16 }, y: 12 }
+}) {
+  ForEach(this.items, (item: string) => {
+    GridCol({ span: 4 }) {
+      Text(item).width('100%')
+    }
+  }, (item: string) => item)
+}
+```
+
+迁移 JS 标签时区分旧 `grid-container` 的 `getSizeType`、`getColumns` 与 ArkTS 的 `GridRow`。原 JS 默认模板按 xs、sm、md、lg 对应 2、4、8、12 格，`autoDesignWidth` 下的 px 数值不能直接套作 ArkUI 的 vp 设计值。
 
 ## 命令式节点
 

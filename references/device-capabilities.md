@@ -66,7 +66,85 @@
 
 ## 窗口尺寸与响应式布局
 
-先在现有布局上复现一次“窄 → 宽 → 窄”。记录每一步的窗口宽高、实际内容区宽高、断点、导航模式、列数和当前选中项。保留项目已有断点与状态模型，先确认哪一级的可用空间发生了变化。
+多端适配先按[栅格](ui-layout.md#栅格与内容列数)规划内容。仅需调整每行项数、宽度或间距时，直接配置栅格各档参数。需要切换整页导航、主从分栏等结构时，优先读取当前窗口的系统断点。分栏后，栏内卡片继续按局部栅格排布。例如屏幕宽 1280 vp，分屏后窗口宽 800 vp，右栏只剩 480 vp，窗口通常为 md，右栏可以按 sm 排版。
+
+### 选择窗口断点接口
+
+核对产品的编译 SDK、`targetSdkVersion`、`compatibleSdkVersion`、运行时 API 和设备能力。编译 SDK 必须声明所用接口。最低兼容版本低于接口起始版本时，在调用前判断设备 API。跨版本共用组件可沿用查询方案，避免在公共初始化路径提前访问新装饰器或枚举。不要为适配布局抬高最低版本。以下以 ArkTS Stage 应用为例。
+
+| 条件 | 优先路径 | 更新时机 |
+| --- | --- | --- |
+| API 22+，页面结构随窗口断点切换 | 优先用 `@Env(SystemProperties.BREAK_POINT)` | 组件直接读取两个断点，框架随变化刷新 |
+| API 22+，断点变化需触发业务动作 | 在 `ui.getUIObserver()` 上监听 `windowSizeLayoutBreakpointChange` | 主动查询初值，后续使用回调的 `widthBreakpoint`、`heightBreakpoint` |
+| API 13+，主动查询或兼容 API 13–21 | 在当前 UIContext 调用 `getWindowWidthBreakpoint()`、`getWindowHeightBreakpoint()` | 查询只返回快照。需要持续响应时，在 `windowSizeChange` 中重读两项 |
+| 无窗口断点接口，如 API 12 | 仅需换列时优先用声明式栅格。整页从 `win.getWindowProperties().windowRect` 取初值 | 监听 `windowSizeChange`，用[当前 UI 实例](ui-layout.md#px--vp-转换规则)将宽度从 px 转为 vp。高宽比使用同单位的高除以宽 |
+
+- **声明式**。从 `@kit.ArkUI` 导入 `uiObserver`，在 `@Component` 或 `@ComponentV2` 内声明 `@Env(SystemProperties.BREAK_POINT) bp: uiObserver.WindowSizeLayoutBreakpointInfo`。在布局中直接读 `this.bp.widthBreakpoint` 和 `this.bp.heightBreakpoint`。该属性只读，不赋初值，不用它初始化其他字段，也无需再建手动监听。
+- **手动监听**。用 `this.getUIContext()` 或 `loadContent` 成功后的 `win.getUIContext()`，先订阅再同步初值。窗口尺寸事件在 `win` 上订阅。依赖尺寸手动更新时，若显示缩放也影响布局，在 UIObserver 上监听 `densityUpdate`（API 12+）并重新查询。
+- **清理**。每个窗口独立持有状态和订阅。初始化失败、换窗或退出时，用原对象和原回调 `off`，丢弃旧窗口迟到的更新。不要清除其他调用方的监听。
+
+### 宽度和高宽比
+
+系统返回 `WidthBreakpoint` 和 `HeightBreakpoint` 枚举。`WIDTH_XS` 和 `HEIGHT_SM` 的枚举值均为 0，不能用真假判断是否已获取。下表为典型默认区间，供排查、测试和低版本回退。部分设备可调整阈值，系统返回值优先。项目自定义的最小栏宽等约束另行判断。
+
+| 宽度枚举 | 窗口宽 W（vp） | 常见窗口 |
+| --- | --- | --- |
+| `WIDTH_XS` | W < 320 | 极窄窗口 |
+| `WIDTH_SM` | 320 ≤ W < 600 | 手机竖屏、折叠屏外屏 |
+| `WIDTH_MD` | 600 ≤ W < 840 | 手机横屏、折叠屏展开、平板分屏 |
+| `WIDTH_LG` | 840 ≤ W < 1440 | 平板横屏、三折叠全展开 |
+| `WIDTH_XL` | W ≥ 1440 | 电脑大窗口 |
+
+固定宽度只改高度，也可能触发重排。例如宽度同为 720 vp 时，下面三种窗口通常都为 `WIDTH_MD`。
+
+| 高度枚举 | 高宽比 R = H/W | 窗口示例（宽 × 高，vp） | 可选处理 |
+| --- | --- | --- | --- |
+| `HEIGHT_SM` | R < 0.8 | 720 × 360 横向 | 缩短固定区，图文改为左右排布 |
+| `HEIGHT_MD` | 0.8 ≤ R < 1.2 | 720 × 780 近方形 | 保留完整标题，按内容决定是否分栏 |
+| `HEIGHT_LG` | R ≥ 1.2 | 720 × 1200 纵向 | 纵向延伸列表，保留阅读宽度 |
+
+高度断点描述比例。键盘弹出后要测实际可见区才能判断还放得下多少内容。不能凭近方形窗口推断设备已展开或处于[悬停姿态](#折叠姿态与旋转)。
+
+### 最低兼容 API 12 的示例
+
+示例面向使用 API 13+ SDK 编译、最低兼容 API 12 的普通 Stage 应用。md 及以上可考虑分栏，横向窗口用紧凑标题。低版本路径无需访问新枚举。若编译 SDK 只有 API 12，只保留尺寸路径。
+
+```typescript
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
+import { window } from '@kit.ArkUI'
+
+interface PageLayout {
+  canSplit: boolean
+  compactHeader: boolean
+}
+
+function readPageLayout(win: window.Window): PageLayout | undefined {
+  try {
+    const ui = win.getUIContext()
+    if (deviceInfo.sdkApiVersion >= 13) {
+      const width = ui.getWindowWidthBreakpoint()
+      return {
+        canSplit: width === WidthBreakpoint.WIDTH_MD ||
+          width === WidthBreakpoint.WIDTH_LG || width === WidthBreakpoint.WIDTH_XL,
+        compactHeader: ui.getWindowHeightBreakpoint() === HeightBreakpoint.HEIGHT_SM
+      }
+    }
+    const rect = win.getWindowProperties().windowRect
+    if (rect.width <= 0 || rect.height <= 0) return undefined
+    return {
+      canSplit: ui.px2vp(rect.width) >= 600,
+      compactHeader: rect.height / rect.width < 0.8
+    }
+  } catch (error) {
+    console.warn(`读取窗口布局失败，错误码 ${(error as BusinessError).code}`)
+    return undefined
+  }
+}
+```
+
+初始化和变化回调共用此函数。收到 `undefined` 时保留当前窗口已有布局，等待有效数据。
+
+使用 API 26.0.0+ 编译工具链时，版本判断优先写成 `if (deviceInfo.apiAvailable(13))`、`if (deviceInfo.apiAvailable(22))` 或 `if (deviceInfo.apiAvailable('26.0.0'))`。旧工具链对上述 API 13、22 的底座接口使用 `deviceInfo.sdkApiVersion` 判断。仅检查 SysCap 无法区分同一能力下新增的接口。
 
 ### 确定改动范围
 
@@ -78,18 +156,11 @@
 | 宽屏列表详情空白 | 现有 Navigation 栈、NavDestination 注册与选中状态 | 核对 Auto/Stack/Split 切换及空详情占位。明确是 EasyGo 平行视界时先查项目的 easy_go.json 和路由配置，避免叠加两种分栏 |
 | 侧栏展开后卡片仍保持原列数 | 栅格实际宽度与窗口宽度是否不同 | 局部内容用容器断点。全局导航继续按窗口判定 |
 
-### 让状态双向同步
-
-- 支持时使用当前 UIContext 的 `getWindowWidthBreakpoint()` 和 `getWindowHeightBreakpoint()`（Stage API 13+）。宽度枚举按窗口 vp 宽度划分，高度枚举与窗口比例有关。若设计要求精确剩余高度，直接测量内容区。
-- 声明式容器已能响应就不再建监听。自定义策略从窗口实际尺寸取初值，订阅 `windowSizeChange`，按窗口绑定并解绑原回调。显示屏变化通知可能早于窗口完成调整。多窗口不要共用一份无窗口标识的状态。
-- 各断点同时确定列数、侧栏、底栏与间距。由宽回窄时恢复全部派生值，保留导航栈、选中项和输入内容。检查状态源是否写入、订阅键是否一致、是否误把枚举和字符串直接比较。不要只在变宽时赋值。
-
 ### 分栏与断点
 
-- 整页按窗口切换单栏和双栏时，使用 `GridRow` 的 `BreakpointsReference.WindowSize`。侧栏旁的卡片列表需要独立换列时，使用 `BreakpointsReference.ComponentSize`，以栅格自身宽度为准。
-- 核对 `GridRow.columns` 与 `GridCol.span` 各断点是否配套。结构变化可用 `onBreakpointChange` 驱动，不要在每次尺寸回调中重建导航栈。
-- 若容器断点在临界宽度反复切换，先固定该栅格的 padding 和 margin。用自身宽度判定断点时，在回调里改动这两项可能再次触发测量。
-- 复测断点前后、分屏拖动、折叠展开、横竖屏、深浅色及大字体。检查标题和底部操作可点击、列表位置与已选详情保留、输入内容不丢失。
+- 同一档内优先拉伸、等比缩放、延伸或折行。跨档后按内容选结构。列表与详情可分栏，卡片可重复排成多列，底部 Tab 可挪移到侧边，长文可缩进居中。
+- 设计上可从 md（通常 600 vp）评估主从分栏，从 lg（通常 840 vp）评估侧边导航。先验证两栏最小宽度、间距与避让都能满足。底部导航移到侧边后，重新检查剩余内容区能排几列。
+- 复用项目已有的[状态模型](arkui-state-migration.md)，从同一组断点派生列数、侧栏、底栏与间距。由宽回窄时恢复全部派生值，保留导航栈、列表位置、选中记录和输入内容。断点已变但界面没变时，核对写入方、订阅键和实际读取字段。不要在每次尺寸变化时重建页面。
 
 ### 容器断点示例
 
@@ -111,11 +182,11 @@ GridRow({
 }
 ```
 
-示例假设每个字符串唯一且稳定。实际列表使用业务 ID。测试 599、600、601 vp 三个容器宽度，并在外层窗口宽度不变时展开侧栏，检查内容区能独立退回单列。
+这里只设置一个阈值，容器的两档依次叫 `xs`、`sm`，600 vp 时进入 `sm`，与同宽窗口的 `WIDTH_MD` 可以同时成立。示例假设每个字符串唯一且稳定。实际列表使用业务 ID。测试 599、600、601 vp 三个容器宽度，并在外层窗口宽度不变时展开侧栏，检查内容区能独立退回单列。
 
 ### 验收
 
-分别测试只改高度、折叠展开、显示缩放、大字号、两窗口不同宽度。记录每次断点前后的实际结构。窗口与避让区同时变化时，先扣除已消费的空间再做局部测量，检查没有反馈振荡。
+复测最低兼容版本和使用新接口的版本。记录“窄 → 宽 → 窄”每步的窗口尺寸、两项系统断点、内容区尺寸、实际列数和导航模式。覆盖阈值两侧和等号、只改高度、分屏拖动、折展旋转、显示缩放、大字号、深浅色和两个不同宽度的窗口。窗口与避让区同时变化时只扣一次已消费的空间。验证操作可达、状态保留、换窗后无旧回调和布局振荡。
 
 ## 折叠姿态与旋转
 

@@ -2,7 +2,7 @@
 name: harmonyos-arkts
 description: >-
   开发、迁移、评审和调优 HarmonyOS NEXT、纯血鸿蒙应用。用于 ArkTS、ArkUI、Android 转鸿蒙、
-  跨端适配、系统 Kit、卡片到详情的一镜到底转场、Native/NDK、Node-API、CMake 和图形渲染，
+  窗口断点与栅格布局、多设备与跨端适配、系统 Kit、卡片到详情的一镜到底转场、Native/NDK、Node-API、CMake 和图形渲染，
   以及构建、交互体验、性能与稳定性排查。
 ---
 
@@ -21,6 +21,8 @@ description: >-
 ### 页面与数据
 
 沿用项目的[ArkTS 语法与类型约定](references/arkts-syntax.md)。先确认 [V1/V2 状态所有权](references/arkui-state-migration.md)，避免在 build 中执行请求或写状态。按[布局约束](references/ui-layout.md)使用 vp，字号通常用 fp，像素接口在所属 UIContext 边界转换。
+
+**多端适配优先按栅格布局。** 先复用项目的[栅格规范](references/ui-layout.md#栅格与内容列数)，用 `GridRow` / `GridCol` 按窗口或局部容器宽度调整列数、跨度和间距。栅格能完成的换列无需另加监听。分栏、导航或图文方向需要切换时，优先用[系统窗口断点](references/device-capabilities.md#选择窗口断点接口)，核对编译 SDK 和最低兼容版本，接口不可用时再按窗口尺寸回退。避免按机型或整屏分辨率分支。
 
 处理[导航、转场和恢复](references/navigation-router.md)时，区分隐藏、复用和销毁。对照[设计、主题和无障碍](references/arkui-experience.md)核对反馈和焦点。跨窗口问题先量[可用区域、避让与姿态](references/device-capabilities.md)，再查[首帧、刷新、滑动与预渲染](references/arkui-performance.md)。
 
