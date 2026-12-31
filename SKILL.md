@@ -2,7 +2,8 @@
 name: harmonyos-arkts
 description: >-
   开发、迁移、评审和调优 HarmonyOS NEXT、纯血鸿蒙应用。用于 ArkTS、ArkUI、Android 转鸿蒙、
-  跨端适配、系统 Kit、Native/NDK、Node-API、CMake 和图形渲染，以及构建、交互体验、性能与稳定性排查。
+  跨端适配、系统 Kit、卡片到详情的一镜到底转场、Native/NDK、Node-API、CMake 和图形渲染，
+  以及构建、交互体验、性能与稳定性排查。
 ---
 
 # HarmonyOS 应用开发
@@ -22,6 +23,8 @@ description: >-
 沿用项目的[ArkTS 语法与类型约定](references/arkts-syntax.md)。先确认 [V1/V2 状态所有权](references/arkui-state-migration.md)，避免在 build 中执行请求或写状态。按[布局约束](references/ui-layout.md)使用 vp，字号通常用 fp，像素接口在所属 UIContext 边界转换。
 
 处理[导航、转场和恢复](references/navigation-router.md)时，区分隐藏、复用和销毁。对照[设计、主题和无障碍](references/arkui-experience.md)核对反馈和焦点。跨窗口问题先量[可用区域、避让与姿态](references/device-capabilities.md)，再查[首帧、刷新、滑动与预渲染](references/arkui-performance.md)。
+
+实现或排查[卡片到详情的一镜到底](references/arkui-card-transition.md)时，用完整画面对齐内容中心，用列表视口裁剪可见部分。直播卡片分别判断能否复用播放器和 XComponent，可用[单路视频示例](references/arkui-card-transition.md#视频卡片展开与原路收回示例)复测预览、续播与快速返回。
 
 在[请求](references/network-http.md)、[本地存储](references/storage.md)和[网络恢复或 IPC](references/runtime-communication.md)之间明确数据归属、取消和重试语义。处理 Promise 的失败与清理，提交异步结果前核对账号、记录和代次。时间戳与持续时间分开，耗时使用同一时钟和单位。
 
